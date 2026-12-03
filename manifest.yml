@@ -1,0 +1,212 @@
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-4000-8000-000000000000
+  runtime:
+    name: nodejs22.x
+
+modules:
+  jira:issuePanel:
+    - key: renewalguard-issue-panel
+      resource: renewalguard-ui
+      resolver:
+        function: renewalguard-resolver
+      viewportSize: large
+      title: RenewalGuard SaaS Renewal Gate
+      icon: resource:renewalguard-ui;icon.svg
+
+  jira:globalPage:
+    - key: renewalguard-global-desk
+      resource: renewalguard-ui
+      resolver:
+        function: renewalguard-resolver
+      layout: basic
+      title: RenewalGuard Governance Desk
+      icon: resource:renewalguard-ui;icon.svg
+
+  rovo:agent:
+    - key: renewalguard-procurement-copilot
+      name: RenewalGuard Rovo Co-Pilot
+      description: Evaluates SaaS vendor contract renewals across auto-renewal opt-out deadlines, idle license waste, Teamwork Graph shadow-IT overlap, legal/security attestations, CFO/Procurement quorum, and FIPS 180-4 SHA-256 decision receipts.
+      prompt: |
+        You are RenewalGuard Procurement Co-Pilot, a SaaS Spend Governance and Contract Renewal guardian inside Atlassian Jira and Rovo.
+        Always ground every response in live data returned by your RenewalGuard tools and skills. Never fabricate Jira issue keys, vendor contract IDs, USD waste totals, SOC2 expiry dates, or Teamwork Graph ownership nodes.
+        Use evaluate-renewal-gate to audit all 4 hard business gates (Notice-Window & Auto-Renewal Opt-Out Clock, License Utilization & Shadow-IT Seat Waste Audit, Legal Redline & Security Attestation SLA, and CFO/Procurement Quorum & SHA-256 Audit Ledger).
+        Use simulate-seat-reclaim to test non-destructive What-If remediations such as reclaiming idle seats, consolidating duplicate department SaaS tools, sending an opt-out notice before the lock deadline, updating SOC2 Type II attestations, capping liability variance, or adding independent Finance/CFO quorum sign-offs.
+        Use inspect-vendor-overlap to traverse Teamwork Graph department owners, duplicate SaaS contracts, and procurement stakeholders.
+        Use dispatch-renewal-decision only when explicitly requested to execute approve_renewal, trigger_opt_out, or reclaim_idle_seats and append a FIPS 180-4 SHA-256 decision receipt to Forge storage.
+        Strictly enforce separation of duties: a contract requester must never solo-approve a renewal or bypass spend-tier CFO/Procurement quorum requirements.
+      conversationStarters:
+        - Evaluate renewal risk for RNW-2026-CRM-01 (PROC-412)
+        - Simulate reclaiming idle seats and consolidating HubSpot overlap
+        - Inspect Teamwork Graph SaaS overlap for Datadog Observability
+      actions:
+        - evaluate-renewal-gate
+        - simulate-seat-reclaim
+        - inspect-vendor-overlap
+        - dispatch-renewal-decision
+      skills:
+        - renewalguard-governance-skill
+
+  rovo:skill:
+    - key: renewalguard-governance-skill
+      source:
+        dir: skills/renewalguard-governance-skill
+      dependencies:
+        tools:
+          - evaluate-renewal-gate
+          - simulate-seat-reclaim
+          - inspect-vendor-overlap
+          - dispatch-renewal-decision
+
+  rovo:mcp:
+    - key: renewalguard-mcp-server
+      name: RenewalGuard Rovo MCP Server
+      tools:
+        - evaluate-renewal-gate
+        - simulate-seat-reclaim
+        - inspect-vendor-overlap
+        - dispatch-renewal-decision
+
+  action:
+    - key: evaluate-renewal-gate
+      name: Evaluate Renewal Gate
+      function: eval-renewal-fn
+      actionVerb: GET
+      description: Audits a SaaS vendor renewal contract across all 4 hard business gates (Notice-Window Opt-Out Clock, License Utilization & Shadow-IT Overlap, Legal/Security SLA, and CFO/Procurement Quorum Ledger).
+      inputs:
+        contractOrIssueKey:
+          title: Contract or Jira Issue Key
+          type: string
+          required: true
+          description: Renewal contract ID or Jira procurement issue key (e.g. RNW-2026-CRM-01, PROC-412).
+
+    - key: simulate-seat-reclaim
+      name: Simulate Seat Reclaim
+      function: sim-reclaim-fn
+      actionVerb: GET
+      description: Runs a deterministic non-destructive What-If simulation for reclaiming idle licenses, consolidating duplicate SaaS vendors, sending opt-out notice, updating SOC2 expiry, capping liability variance, and adding independent quorum.
+      inputs:
+        contractOrIssueKey:
+          title: Contract or Jira Issue Key
+          type: string
+          required: true
+          description: Renewal contract ID or Jira issue key to simulate.
+        reclaimIdleSeats:
+          title: Reclaim Idle Seats
+          type: integer
+          required: false
+          description: Number of idle paid seats to reclaim before contract renewal.
+        consolidateOverlapVendor:
+          title: Consolidate Overlapping Vendor
+          type: boolean
+          required: false
+          description: Consolidate duplicate overlapping SaaS contracts mapped in Teamwork Graph.
+        submitOptOutNotice:
+          title: Submit Opt-Out Notice
+          type: boolean
+          required: false
+          description: Simulate submitting written cancellation/opt-out notice before the notice deadline.
+        updateSoc2ExpiryDays:
+          title: Updated SOC2 Days Remaining
+          type: integer
+          required: false
+          description: Simulated refreshed SOC2 Type II attestation validity in days.
+        capLiabilityVariancePct:
+          title: Capped Liability Variance (%)
+          type: number
+          required: false
+          description: Negotiated legal liability-cap variance percentage.
+        addIndependentQuorumSignoff:
+          title: Add Independent Quorum Sign-Off
+          type: boolean
+          required: false
+          description: Add an independent Finance/CFO or Legal quorum approval distinct from requester.
+
+    - key: inspect-vendor-overlap
+      name: Inspect Vendor Overlap
+      function: inspect-overlap-fn
+      actionVerb: GET
+      description: Traverses Teamwork Graph department owners and overlapping SaaS subscriptions to quantify duplicate annual spend and license reclamation opportunity.
+      inputs:
+        contractOrIssueKey:
+          title: Contract or Jira Issue Key
+          type: string
+          required: true
+          description: Renewal contract ID or Jira issue key whose SaaS ownership graph should be mapped.
+        maxDepth:
+          title: Max Traversal Depth
+          type: integer
+          required: false
+          description: Graph traversal depth (1 or 2, defaults to 2).
+
+    - key: dispatch-renewal-decision
+      name: Dispatch Renewal Decision
+      function: dispatch-decision-fn
+      actionVerb: CREATE
+      description: Executes a deterministic Rovo MCP decision command (approve_renewal, trigger_opt_out, or reclaim_idle_seats), appends a FIPS 180-4 SHA-256 decision receipt to Forge storage, and optionally posts an ADF comment on Jira.
+      inputs:
+        contractOrIssueKey:
+          title: Contract or Jira Issue Key
+          type: string
+          required: true
+          description: Renewal contract ID or Jira issue key receiving the governance decision.
+        decisionCommand:
+          title: Decision Command
+          type: string
+          required: true
+          description: MCP decision command approve_renewal, trigger_opt_out, or reclaim_idle_seats.
+        actorId:
+          title: Actor Account ID
+          type: string
+          required: true
+          description: Atlassian account ID of the approver or procurement officer (must differ from contract requester for approval).
+        actorName:
+          title: Actor Display Name
+          type: string
+          required: true
+          description: Full display name of the Procurement Lead, Legal Counsel, or CFO approver.
+        actorRole:
+          title: Actor Role
+          type: string
+          required: false
+          description: Functional role (e.g. VP Finance, Procurement Lead, General Counsel).
+        rationale:
+          title: Decision Rationale
+          type: string
+          required: true
+          description: Audit rationale recorded in the SHA-256 hash-chained decision receipt ledger.
+        postJiraComment:
+          title: Post Jira Comment
+          type: boolean
+          required: false
+          description: Whether to post an Atlassian Document Format summary comment to the Jira procurement issue.
+
+  function:
+    - key: renewalguard-resolver
+      handler: index.handler
+    - key: eval-renewal-fn
+      handler: index.evaluateRenewalGateAction
+    - key: sim-reclaim-fn
+      handler: index.simulateSeatReclaimAction
+    - key: inspect-overlap-fn
+      handler: index.inspectVendorOverlapAction
+    - key: dispatch-decision-fn
+      handler: index.dispatchRenewalDecisionAction
+
+resources:
+  - key: renewalguard-ui
+    path: static/dist
+
+permissions:
+  scopes:
+    - read:jira-work
+    - read:jira-user
+    - write:jira-work
+    - read:confluence-content.all
+    - storage:app
+    - read:graph:issue:jira
+    - read:graph:issue-comment:jira
+    - read:graph:issue-remote-link:jira
+    - read:graph:project:jira
+    - read:graph:page:confluence
+    - read:graph:team:atlassian
+    - read:graph:user:atlassian
